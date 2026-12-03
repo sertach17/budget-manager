@@ -1,4 +1,5 @@
 import type { Account, BudgetData, Category, Transaction } from "./types";
+import { transactionParts } from "./splits.ts";
 
 export type CategorySpend = {
   category: Category;
@@ -49,16 +50,21 @@ export function summarizeMonth(data: BudgetData, today: string, recentCount = 8)
   const dayOfMonth = Number(today.slice(8, 10));
   const spentOnDay = new Array<number>(dayOfMonth).fill(0);
   for (const t of thisMonth) {
-    const category = t.categoryId ? categories.get(t.categoryId) : undefined;
-    if (category?.isExcluded || category?.kind === "transfer") continue;
-    if (category?.kind === "income") {
-      income += t.amount;
-      incomeTransactions.push(t);
-    } else if (category) {
-      // Refunds (amount > 0) in an expense category lower its spending.
-      spentByCategory.set(category.id, (spentByCategory.get(category.id) ?? 0) - t.amount);
-      spentOnDay[Number(t.postedOn.slice(8, 10)) - 1] -= t.amount;
+    // A split transaction counts each part in its own category.
+    let isIncome = false;
+    for (const part of transactionParts(t)) {
+      const category = part.categoryId ? categories.get(part.categoryId) : undefined;
+      if (category?.isExcluded || category?.kind === "transfer") continue;
+      if (category?.kind === "income") {
+        income += part.amount;
+        isIncome = true;
+      } else if (category) {
+        // Refunds (amount > 0) in an expense category lower its spending.
+        spentByCategory.set(category.id, (spentByCategory.get(category.id) ?? 0) - part.amount);
+        spentOnDay[Number(t.postedOn.slice(8, 10)) - 1] -= part.amount;
+      }
     }
+    if (isIncome) incomeTransactions.push(t);
   }
 
   const byCategory: CategorySpend[] = data.categories

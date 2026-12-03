@@ -102,8 +102,8 @@ export async function syncPlaidItem(admin: SupabaseClient, item: PlaidItemRow) {
           fingerprint: `plaid:${t.transaction_id}`,
         }));
       // A pending transaction that posts comes back under a new id. Read the
-      // pending row's review mark and hand-picked category before it goes,
-      // so the posted one doesn't wait for review again.
+      // pending row's review mark, hand-picked category and split parts
+      // before it goes, so the posted one doesn't wait for review again.
       const postedFrom = new Map(
         page.added
           .filter((t) => t.pending_transaction_id && accountIds.has(t.account_id))
@@ -112,7 +112,7 @@ export async function syncPlaidItem(admin: SupabaseClient, item: PlaidItemRow) {
       const { data: carried, error: carriedError } = postedFrom.size
         ? await admin
             .from("transactions")
-            .select("plaid_transaction_id, reviewed_at, category_id")
+            .select("id, plaid_transaction_id, reviewed_at, category_id, transaction_splits(category_id, amount, position)")
             .eq("user_id", item.user_id)
             .in("plaid_transaction_id", [...postedFrom.keys()])
         : { data: [], error: null };
@@ -125,13 +125,33 @@ export async function syncPlaidItem(admin: SupabaseClient, item: PlaidItemRow) {
       }
 
       for (const pending of carried ?? []) {
-        if (!pending.reviewed_at && !pending.category_id) continue;
-        const { error } = await admin
+        const splits = (pending.transaction_splits ?? []) as { category_id: string; amount: number | string; position: number }[];
+        if (!pending.reviewed_at && !pending.category_id && !splits.length) continue;
+        const { data: posted, error } = await admin
           .from("transactions")
           .update({ reviewed_at: pending.reviewed_at, category_id: pending.category_id })
           .eq("user_id", item.user_id)
-          .eq("plaid_transaction_id", postedFrom.get(pending.plaid_transaction_id as string)!);
+          .eq("plaid_transaction_id", postedFrom.get(pending.plaid_transaction_id as string)!)
+          .select("id");
         if (error) throw new Error(`Carrying over a pending transaction failed: ${error.message}`);
+        // The posted row takes the pending one's parts. If the amount
+        // changed (a tip added), the difference stays in its own category.
+        const postedId = posted?.[0]?.id;
+        if (postedId && splits.length) {
+          // A sync that runs this page again doesn't copy them twice.
+          const { error: clearError } = await admin.from("transaction_splits").delete().eq("transaction_id", postedId);
+          if (clearError) throw new Error(`Carrying over a split failed: ${clearError.message}`);
+          const { error: splitError } = await admin.from("transaction_splits").insert(
+            splits.map((sp) => ({
+              user_id: item.user_id,
+              transaction_id: postedId,
+              category_id: sp.category_id,
+              amount: sp.amount,
+              position: sp.position,
+            })),
+          );
+          if (splitError) throw new Error(`Carrying over a split failed: ${splitError.message}`);
+        }
       }
 
       const removedIds = page.removed.map((r) => r.transaction_id).filter(Boolean);

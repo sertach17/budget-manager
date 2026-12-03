@@ -159,6 +159,7 @@ export function demoData(today: string): BudgetData {
       pending: t.accountId === "acc-card" && t.amount < 0 && t.postedOn >= pendingCutoff,
       reviewed: t.postedOn < reviewCutoff,
       goalId: demoGoalTag(t),
+      ...demoSplit(t),
     }));
 
   return { accounts: [...accounts, ...demoOwnAccounts], categories, transactions, budgets, goals: demoGoals(today) };
@@ -179,6 +180,13 @@ export function demoGoals(today: string): Goal[] {
 // Which made-up transactions start out tagged to a goal.
 export function demoGoalTag(t: Transaction): string | null {
   return t.accountId === "acc-savings" && t.description === "Transfer from checking" ? "goal-trip" : null;
+}
+
+// Which made-up transactions start out split: a home goods run that was
+// partly groceries, so the demo shows a split from the start.
+export function demoSplit(t: Transaction): { splits?: Transaction["splits"] } {
+  if (t.description !== "Home Goods Store") return {};
+  return { splits: [{ categoryId: "cat-groceries", amount: Math.round(t.amount * 40) / 100 }] };
 }
 
 // A made-up Apple Card style export for the demo's upload page, dated in the

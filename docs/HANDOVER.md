@@ -78,6 +78,7 @@ Tables, by migration:
 | `accounts` | Bank, card, Apple and own (manual) accounts with balances |
 | `categories` | The owner's categories, groups, and which Plaid categories map to each (`plaid_categories`) |
 | `transactions` | Every transaction: `amount` (below 0 = out), `posted_on`, `source`, `fingerprint` (stops duplicates), `category_id`, `goal_id`, `reviewed_at` (null = Pending to review), `plaid_category`, `wallet_transaction_id` |
+| `transaction_splits` | Extra parts of a split transaction, each in its own category (same sign as the transaction). What the parts don't cover stays in the transaction's own category. Changed only through `set_transaction_splits`; agents can read but not change them |
 | `budgets` | Budget amount per category per month |
 | `imports` | Statement and screenshot uploads |
 | `plaid_items` | Plaid connections and access tokens (server-only) |
@@ -138,6 +139,14 @@ goal, "Save and mark reviewed" (primary), "Save", and for reviewed ones "Move
 back to To review". The Transactions page has search (name or exact amount),
 sort, and filters for review status, account, category and dates, all kept in
 the page address (`src/lib/budget/filter-transactions.ts`).
+
+Splits: "Split into categories" in the edit panel (`src/app/split-fields.tsx`)
+adds parts, each with an amount and a category; the rest stays in the
+transaction's own category. All budget math goes through `transactionParts()`
+in `src/lib/budget/splits.ts`, so month totals, category pages ("Part of $X"),
+the category filter and agent search count each part in its own category. A
+split transaction is still reviewed and tagged with a goal as one transaction.
+A pending bank charge that posts keeps its parts (`src/lib/plaid/sync.ts`).
 
 ## Phone alerts and icon badge
 
@@ -217,6 +226,8 @@ get a bottom tab bar. The header sits at `z-30` so menus draw over cards.
 | #35 | Nov 24 | "Save and mark reviewed" in one tap |
 | #36 | Nov 24 | Move a reviewed transaction back to To review |
 | #37 | Nov 27 | Search, sort and filter on Transactions |
+| #38 | Dec 2 | Handover docs (this file, CLAUDE.md, README) |
+| #39 | Dec 3 | Split a transaction into categories |
 
 Each PR's description on GitHub has the details and the reasoning.
 

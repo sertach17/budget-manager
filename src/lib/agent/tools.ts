@@ -6,6 +6,7 @@ import { allGoalProgress } from "@/lib/budget/goals";
 import { readGoal, type GoalInput } from "@/lib/budget/goal-input";
 import { readManualTransaction } from "@/lib/budget/manual-transaction";
 import { summarizeMonth } from "@/lib/budget/summary";
+import { inCategory } from "@/lib/budget/splits";
 import type { TransactionRow } from "@/lib/budget/from-db";
 import { easternToday } from "@/lib/dates";
 import { statementFingerprints } from "@/lib/statements/parse";
@@ -192,7 +193,7 @@ export function registerAgentTools(server: McpServer) {
     {
       title: "Search transactions",
       description:
-        "Finds transactions, newest first. Amounts below 0 are money out, above 0 money in. Without dates it looks at the last 90 days. A category id that starts with fallback: is your bank's category, not one of yours.",
+        "Finds transactions, newest first. Amounts below 0 are money out, above 0 money in. Without dates it looks at the last 90 days. A category id that starts with fallback: is your bank's category, not one of yours. A split transaction lists its parts under splits, and a category search finds it when any part is in that category.",
       inputSchema: z.object({
         from: day.optional().describe("First date, like 2026-11-01."),
         to: day.optional().describe("Last date, like 2026-11-30."),
@@ -235,7 +236,7 @@ export function registerAgentTools(server: McpServer) {
         const words = args.text?.trim().toLowerCase();
         const found = data.transactions
           .filter((t) => wanted.has(t.id))
-          .filter((t) => !args.categoryId || t.categoryId === args.categoryId)
+          .filter((t) => !args.categoryId || inCategory(t, args.categoryId))
           .filter((t) => !words || `${t.description} ${t.merchant ?? ""}`.toLowerCase().includes(words))
           .sort((a, b) => b.postedOn.localeCompare(a.postedOn));
         const limit = args.limit ?? 50;
@@ -370,7 +371,7 @@ export function registerAgentTools(server: McpServer) {
     {
       title: "Change a transaction's category",
       description:
-        "Puts a transaction in one of your categories. Use null to send it back to your bank's category.",
+        "Puts a transaction in one of your categories. Use null to send it back to your bank's category. On a split transaction this moves only the rest, what its parts don't cover; the parts can only be changed on the website.",
       inputSchema: z.object({ transactionId: id("transactions"), categoryId: id("categories").nullable() }),
       annotations: WRITE,
     },

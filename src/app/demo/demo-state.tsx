@@ -1,13 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import type { Account, AccountType, BudgetData, Goal, PickCategory, Transaction } from "@/lib/budget/types";
+import type { Account, AccountType, BudgetData, Goal, PickCategory, Transaction, TransactionSplit } from "@/lib/budget/types";
 import type { OwnAccountInput, OwnAccountResult } from "@/app/banks/own-account-actions";
 import type { CheckResult, SaveResult } from "@/app/upload/actions";
 import type { AddResult } from "@/app/accounts/actions";
 import type { GoalResult } from "@/app/goals/actions";
 import { GoalsProvider } from "@/app/goal-picker";
 import { UnreviewProvider } from "@/app/review-undo";
+import { SplitsProvider } from "@/app/split-fields";
 import { readGoal, type GoalInput } from "@/lib/budget/goal-input";
 import { NEW_INCOME } from "@/app/transactions/new-income";
 import { readManualTransaction, type ManualInput } from "@/lib/budget/manual-transaction";
@@ -98,6 +99,8 @@ const DemoContext = createContext<DemoState | null>(null);
 export function DemoProvider({ today, children }: { today: string; children: React.ReactNode }) {
   const base = useMemo(() => demoData(today), [today]);
   const [moves, setMoves] = useState<Record<string, string>>({});
+  // Splits a visitor changed; an empty list un-splits one the demo started split.
+  const [splitEdits, setSplitEdits] = useState<Record<string, TransactionSplit[]>>({});
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set());
   // Ones moved back to "Pending to review", including ones the demo started reviewed.
   const [unreviewed, setUnreviewed] = useState<ReadonlySet<string>>(() => new Set());
@@ -283,6 +286,10 @@ export function DemoProvider({ today, children }: { today: string; children: Rea
     setReviewed((current) => new Set([...current].filter((id) => !transactionIds.includes(id))));
   }, []);
 
+  const split = useCallback((transactionId: string, splits: TransactionSplit[]) => {
+    setSplitEdits((current) => ({ ...current, [transactionId]: splits }));
+  }, []);
+
   // An empty categoryId means "sort by my bank's category" again, which in
   // the demo is the category it came with.
   const move = useCallback((transactionId: string, categoryId: string) => {
@@ -312,7 +319,8 @@ export function DemoProvider({ today, children }: { today: string; children: Rea
         const moved = moves[t.id] ? { ...t, categoryId: moves[t.id], chosenCategoryId: moves[t.id] } : t;
         const tag = t.id in goalTags ? goalTags[t.id] || null : (t.goalId ?? null);
         // A deleted goal takes its tags with it.
-        const tagged = { ...moved, goalId: tag && goalIds.has(tag) ? tag : null };
+        const splits = t.id in splitEdits ? splitEdits[t.id] : (t.splits ?? []);
+        const tagged = { ...moved, goalId: tag && goalIds.has(tag) ? tag : null, splits };
         if (reviewed.has(t.id)) return { ...tagged, reviewed: true };
         return unreviewed.has(t.id) ? { ...tagged, reviewed: false } : tagged;
       }),
@@ -337,13 +345,13 @@ export function DemoProvider({ today, children }: { today: string; children: Rea
       updateGoal,
       deleteGoal,
     };
-  }, [base, moves, reviewed, unreviewed, ownAccounts, uploaded, goals, goalTags, today, move, review, addAccount, updateAccount, deleteAccount, checkUpload, saveUpload, addManual, createGoal, updateGoal, deleteGoal]);
+  }, [base, moves, splitEdits, reviewed, unreviewed, ownAccounts, uploaded, goals, goalTags, today, move, review, addAccount, updateAccount, deleteAccount, checkUpload, saveUpload, addManual, createGoal, updateGoal, deleteGoal]);
 
   return (
     <DemoContext.Provider value={value}>
       <GoalsProvider goals={goals.map((g) => ({ id: g.id, name: g.name }))} onSetGoal={setGoal}>
         <UnreviewProvider onUnreview={unreview}>
-          {children}
+          <SplitsProvider onSplit={split}>{children}</SplitsProvider>
         </UnreviewProvider>
       </GoalsProvider>
     </DemoContext.Provider>

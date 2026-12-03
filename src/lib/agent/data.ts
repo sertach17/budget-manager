@@ -1,13 +1,13 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { budgetDataFromRows, type TransactionRow } from "@/lib/budget/from-db";
+import { budgetDataFromRows, TRANSACTION_COLUMNS, type TransactionRow } from "@/lib/budget/from-db";
 import type { BudgetData, Transaction } from "@/lib/budget/types";
+import { splitRest } from "@/lib/budget/splits";
 
 // Reads for the agent tools. Each one runs with the agent's own token, so
 // row-level security limits it to your rows, the same as the website.
 
-export const TRANSACTION_COLUMNS =
-  "id, account_id, category_id, posted_on, description, merchant, amount, pending, plaid_category, reviewed_at, goal_id";
+export { TRANSACTION_COLUMNS };
 const ACCOUNT_COLUMNS = "id, name, institution, type, mask, current_balance";
 const CATEGORY_COLUMNS = "id, name, group_name, kind, color, is_excluded, plaid_categories";
 const GOAL_COLUMNS = "id, name, target_amount, target_date, account_id, set_aside";
@@ -90,6 +90,16 @@ export function describeTransaction(t: Transaction, data: BudgetData) {
         }
       : null,
     goal: goal ? { id: goal.id, name: goal.name } : t.goalId ? { id: t.goalId, name: null } : null,
+    // Parts of it in other categories; the rest stays in category above.
+    splits: t.splits?.length
+      ? {
+          parts: t.splits.map((p) => {
+            const c = data.categories.find((x) => x.id === p.categoryId);
+            return { category: c ? { id: c.id, name: c.name } : { id: p.categoryId, name: null }, amount: p.amount };
+          }),
+          rest: splitRest(t),
+        }
+      : null,
     pending: t.pending,
     reviewed: t.reviewed !== false,
   };
