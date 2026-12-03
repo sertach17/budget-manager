@@ -27,6 +27,12 @@ $q$; end $mig$;
 | `20261115030000_venmo_email_feed.sql` | Nov 15, 2026 |
 | `20261115040000_gmail_confirm_link.sql` | Nov 15, 2026 |
 | `20261115050000_category_bank_matches.sql` | Nov 15, 2026 |
+| `20261116000000_transaction_review.sql` | Yes (its feature is live; date not recorded) |
+| `20261116010000_goals.sql` | Yes (its feature is live; date not recorded) |
+| `20261116020000_agent_connection.sql` | Yes (its feature is live; date not recorded) |
+| `20261116030000_agent_approvals.sql` | Yes (its feature is live; date not recorded) |
+| `20261120000000_walletfeed.sql` | Yes (its feature is live; date not recorded) |
+| `20261124000000_push_alerts.sql` | Nov 23, 2026, in the SQL Editor |
 
 `20261115010000_require_two_factor.sql` is already one block, so it can be
 pasted into either editor as is.
@@ -39,6 +45,11 @@ pasted into either editor as is.
 | `20261115030000_venmo_email_feed.sql` | Venmo from forwarded emails: the feed settings, a log of each email's outcome, and a function that adds one Venmo transaction and moves the balance together (see `cloudflare/venmo-email-worker/README.md`) |
 | `20261115040000_gmail_confirm_link.sql` | Keeps Gmail's forwarding confirm link (Google's own hosts only) for emails that carry a link instead of a code |
 | `20261115050000_category_bank_matches.sql` | Lists which bank (Plaid) categories sort into each of your categories |
+| `20261116000000_transaction_review.sql` | `reviewed_at` on transactions; empty means Pending to review |
+| `20261116010000_goals.sql` | Goals, and `goal_id` on transactions |
+| `20261116020000_agent_connection.sql` | AI agents over MCP: `agent_activity` log and the extra limits agents get on top of row-level security |
+| `20261116030000_agent_approvals.sql` | An agent's sign-in counts as two-factor only within 15 minutes of you allowing it with two-factor |
+| `20261120000000_walletfeed.sql` | Apple Wallet through WalletFeed: feed, accounts, transactions and event log, all server-only |
 | `20261124000000_push_alerts.sql` | Phone alerts: the site's push key pair (made by the server, nothing to paste), each device that turned alerts on, and up to when you were last told about new transactions. All server-only |
 
 ## Conventions
