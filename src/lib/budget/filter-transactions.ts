@@ -1,4 +1,5 @@
 import type { BudgetData, Transaction } from "./types";
+import { inCategory } from "./splits.ts";
 
 // Search, sort and filter for the Transactions page. The choices live in the
 // page address (?q=coffee&sort=largest&status=review…), so the signed-in page
@@ -12,7 +13,7 @@ export type TransactionFilters = {
   q: string; // matches the name or the exact amount
   sort: TransactionSort;
   account: string; // account id, or "" for every account
-  category: string; // category id, or "" for every category
+  category: string; // category id, or "" for every category (any part of a split counts)
   status: ReviewStatus;
   from: string; // YYYY-MM-DD or ""
   to: string; // YYYY-MM-DD or ""
@@ -113,7 +114,8 @@ export function applyTransactionFilters(
   const list = transactions.filter((t) => {
     if (!accountIds.has(t.accountId)) return false;
     if (f.account && t.accountId !== f.account) return false;
-    if (f.category && t.categoryId !== f.category) return false;
+    // A split transaction matches when any of its parts is in the category.
+    if (f.category && !inCategory(t, f.category)) return false;
     if (f.status === "review" && t.reviewed !== false) return false;
     if (f.status === "reviewed" && t.reviewed === false) return false;
     if (f.from && t.postedOn < f.from) return false;

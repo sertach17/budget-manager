@@ -1,12 +1,14 @@
 "use client";
 
-import type { PickCategory } from "@/lib/budget/types";
+import type { PickCategory, TransactionSplit } from "@/lib/budget/types";
+import { readSplits } from "@/lib/budget/splits";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { markReviewed, markToReview, setTransactionCategory } from "./transactions/actions";
+import { markReviewed, markToReview, setTransactionCategory, setTransactionSplits } from "./transactions/actions";
 import { setTransactionGoal } from "./goals/actions";
 import { CategoryOptions } from "./category-options";
 import { useGoalPicker } from "./goal-picker";
 import { useUnreview } from "./review-undo";
+import { SplitFields, splitInputs, splitsChanged, useSplits } from "./split-fields";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
@@ -14,12 +16,17 @@ export type RowTransaction = {
   id: string;
   description: string;
   amount: number;
+  // What the list shows when it isn't the whole amount: the part of a split
+  // transaction in the category a page is about.
+  shownAmount?: number;
   pending: boolean;
   detail: string; // e.g. "Restaurants · Chase Checking ···7682"
   color: string;
   categoryId: string | null; // your category, or null when it follows the bank's
   reviewed: boolean;
   goalId?: string | null; // the goal it's tagged to, if any
+  categoryName?: string; // the category it's in now, by name
+  splits?: TransactionSplit[]; // parts in other categories, if it's split
 };
 
 // The coloured circle with the first letter of the name, in the category's colour.
@@ -64,6 +71,7 @@ function Tags({ t }: { t: RowTransaction }) {
 
 // One transaction. Tap it to open a panel where you move it to another of
 // your categories, tag it to one of your goals (it keeps its category), and
+// split it into parts in several categories, and
 // save and mark it reviewed in one tap. A reviewed one can be moved back to
 // "Pending to review". On a phone the panel slides up from the bottom of the
 // screen, with each choice full width and labelled.
@@ -89,6 +97,8 @@ export function TransactionRow({
   const [savingReview, setSavingReview] = useState(false);
   const [savingBack, setSavingBack] = useState(false);
   const { onUnreview } = useUnreview();
+  const { onSplit } = useSplits();
+  const [splitRows, setSplitRows] = useState(() => splitInputs(t.splits));
   const sheet = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -101,18 +111,28 @@ export function TransactionRow({
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  // Save the category and goal. With `andReview`, also mark it reviewed in
-  // the same tap; with nothing changed that just marks it reviewed.
+  // The split as typed, checked, or a message saying what to fix.
+  const checkedSplits = () => {
+    const ids = new Set(categories.map((c) => c.id));
+    return readSplits({ amount: t.amount }, splitRows, (id) => ids.has(id));
+  };
+
+  // Save the category, goal and split. With `andReview`, also mark it
+  // reviewed in the same tap; with nothing changed that just marks it reviewed.
   const save = (andReview: boolean) =>
     startSaving(async () => {
       setSavingReview(andReview);
       setSavingBack(false);
+      const parts = checkedSplits();
+      if (typeof parts === "string") return setMessage(parts);
       const moved = choice !== (t.categoryId ?? "");
       const tagged = goalChoice !== (t.goalId ?? "");
+      const split = splitsChanged(t.amount, t.splits, splitRows, categories);
       const review = andReview && !t.reviewed;
-      if (onMove || onSetGoal || onReview) {
+      if (onMove || onSetGoal || onReview || onSplit) {
         if (moved) onMove?.(t.id, choice);
         if (tagged) onSetGoal?.(t.id, goalChoice);
+        if (split) onSplit?.(t.id, parts);
         if (review) onReview?.([t.id]);
         setOpen(false);
         return;
@@ -124,6 +144,10 @@ export function TransactionRow({
       if (tagged) {
         const result = await setTransactionGoal(t.id, goalChoice);
         if (!result.ok) return setMessage(result.message);
+      }
+      if (split) {
+        const result = await setTransactionSplits(t.id, splitRows);
+        if (!result.ok) return setMessage(result.message ?? "Couldn't split it.");
       }
       if (review) {
         const result = await markReviewed([t.id]);
@@ -139,11 +163,15 @@ export function TransactionRow({
     startSaving(async () => {
       setSavingReview(false);
       setSavingBack(true);
+      const parts = checkedSplits();
+      if (typeof parts === "string") return setMessage(parts);
       const moved = choice !== (t.categoryId ?? "");
       const tagged = goalChoice !== (t.goalId ?? "");
-      if (onMove || onSetGoal || onReview || onUnreview) {
+      const split = splitsChanged(t.amount, t.splits, splitRows, categories);
+      if (onMove || onSetGoal || onReview || onUnreview || onSplit) {
         if (moved) onMove?.(t.id, choice);
         if (tagged) onSetGoal?.(t.id, goalChoice);
+        if (split) onSplit?.(t.id, parts);
         onUnreview?.([t.id]);
         setOpen(false);
         return;
@@ -156,11 +184,23 @@ export function TransactionRow({
         const result = await setTransactionGoal(t.id, goalChoice);
         if (!result.ok) return setMessage(result.message);
       }
+      if (split) {
+        const result = await setTransactionSplits(t.id, splitRows);
+        if (!result.ok) return setMessage(result.message ?? "Couldn't split it.");
+      }
       const result = await markToReview([t.id]);
       if (!result.ok) return setMessage(result.message ?? "Saved, but couldn't move it back to To review.");
       setOpen(false);
       setMessage(null);
     });
+
+  // Where the rest of a split goes: the category picked above.
+  const restName =
+    choice === (t.categoryId ?? "")
+      ? (t.categoryName ?? "its category")
+      : choice
+        ? (categories.find((c) => c.id === choice)?.name ?? "that category")
+        : "your bank's category";
 
   return (
     <li>
@@ -191,7 +231,7 @@ export function TransactionRow({
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end">
-          <Amount amount={t.amount} className="font-medium" />
+          <Amount amount={t.shownAmount ?? t.amount} className="font-medium" />
           {t.pending ? <span className="text-[11px] text-white/45">Pending</span> : null}
         </span>
       </button>
@@ -234,13 +274,31 @@ export function TransactionRow({
           >
             <div>
               <label htmlFor={`category-${t.id}`} className="mb-1.5 block text-sm font-medium text-white/70">
-                Category
+                {splitRows.length ? "Category for the rest" : "Category"}
               </label>
               <select id={`category-${t.id}`} value={choice} onChange={(e) => setChoice(e.target.value)} className="field">
                 <option value="">Sort by my bank&apos;s category</option>
                 <CategoryOptions categories={categories} />
               </select>
             </div>
+            {splitRows.length ? (
+              <SplitFields
+                transactionId={t.id}
+                amount={t.amount}
+                rows={splitRows}
+                onChange={setSplitRows}
+                categories={categories}
+                restName={restName}
+              />
+            ) : t.amount !== 0 ? (
+              <button
+                type="button"
+                onClick={() => setSplitRows([{ amount: "", categoryId: "" }])}
+                className="pressable -mt-1 rounded-lg px-1 py-1 text-sm font-medium text-emerald-400 hover:text-emerald-300"
+              >
+                Split into categories
+              </button>
+            ) : null}
             {goals.length ? (
               <div>
                 <label htmlFor={`goal-${t.id}`} className="mb-1.5 block text-sm font-medium text-white/70">

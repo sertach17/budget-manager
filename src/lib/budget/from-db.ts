@@ -1,4 +1,4 @@
-import type { Account, AccountType, Budget, BudgetData, Category, CategoryKind, Goal, Transaction } from "./types";
+import type { Account, AccountType, Budget, BudgetData, Category, CategoryKind, Goal, Transaction, TransactionSplit } from "./types";
 
 // Turns database rows into the shapes DashboardView uses.
 //
@@ -29,7 +29,19 @@ export type TransactionRow = {
   plaid_category: string | null;
   reviewed_at?: string | null; // null = not reviewed yet
   goal_id?: string | null;
+  // Its parts in other categories, read along with it (see TRANSACTION_COLUMNS).
+  transaction_splits?: SplitRow[] | null;
 };
+
+export type SplitRow = {
+  category_id: string;
+  amount: number | string;
+  position?: number | null;
+};
+
+// The transaction columns every page reads, with its split parts.
+export const TRANSACTION_COLUMNS =
+  "id, account_id, category_id, posted_on, description, merchant, amount, pending, plaid_category, reviewed_at, goal_id, transaction_splits(category_id, amount, position)";
 
 export type GoalRow = {
   id: string;
@@ -129,6 +141,17 @@ function fallbackCategory(t: TransactionRow): Category {
   return num(t.amount) > 0 ? OTHER_INCOME : UNCATEGORIZED;
 }
 
+// A transaction's parts in your categories, in the order you typed them. A
+// part whose category isn't loaded is left out, so its money stays with the
+// rest of the transaction.
+function splitsFrom(t: TransactionRow, categories: Map<string, Category>): { splits?: TransactionSplit[] } {
+  const splits = [...(t.transaction_splits ?? [])]
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    .filter((s) => categories.has(s.category_id) && num(s.amount) !== 0)
+    .map((s) => ({ categoryId: s.category_id, amount: num(s.amount) }));
+  return splits.length ? { splits } : {};
+}
+
 export function budgetDataFromRows(rows: {
   accounts: AccountRow[];
   transactions: TransactionRow[];
@@ -209,6 +232,7 @@ export function budgetDataFromRows(rows: {
       pending: t.pending,
       reviewed: t.reviewed_at !== null,
       goalId: t.goal_id ?? null,
+      ...splitsFrom(t, categories),
     });
   }
 

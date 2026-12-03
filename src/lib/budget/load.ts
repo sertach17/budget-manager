@@ -1,11 +1,10 @@
 import "server-only";
 import type { PickCategory, PickGoal } from "@/lib/budget/types";
 import { requireTwoFactorUser } from "@/lib/auth";
-import { budgetDataFromRows } from "./from-db";
+import { budgetDataFromRows, TRANSACTION_COLUMNS as COLUMNS } from "./from-db";
 import { easternToday } from "@/lib/dates";
 import type { BudgetData } from "./types";
 
-const COLUMNS = "id, account_id, category_id, posted_on, description, merchant, amount, pending, plaid_category, reviewed_at, goal_id";
 const GOAL_COLUMNS = "id, name, target_amount, target_date, account_id, set_aside";
 
 // The most transactions "Pending to review" loads at once.

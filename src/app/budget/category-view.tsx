@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { summarizeMonth } from "@/lib/budget/summary";
+import { inCategory } from "@/lib/budget/splits";
 import type { BudgetData, PickCategory } from "@/lib/budget/types";
 import { TransactionRow } from "../transaction-row";
 import { toRows } from "./rows";
@@ -47,9 +48,9 @@ export function CategoryBudgetView({
 
   const monthPrefix = today.slice(0, 7);
   const transactions = data.transactions
-    .filter((t) => t.categoryId === categoryId && t.postedOn.startsWith(monthPrefix) && t.postedOn <= today)
+    .filter((t) => inCategory(t, categoryId) && t.postedOn.startsWith(monthPrefix) && t.postedOn <= today)
     .sort((a, b) => b.postedOn.localeCompare(a.postedOn) || a.id.localeCompare(b.id));
-  const rows = toRows(data, transactions, "date");
+  const rows = toRows(data, transactions, "date", { inCategory: categoryId });
 
   return (
     <>

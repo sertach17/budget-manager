@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { requireTwoFactorUser } from "@/lib/auth";
-import { budgetDataFromRows, type TransactionRow } from "@/lib/budget/from-db";
+import { budgetDataFromRows, TRANSACTION_COLUMNS as COLUMNS, type TransactionRow } from "@/lib/budget/from-db";
 import { activeFilterCount, applyTransactionFilters, isNarrowed, likePattern, readFilters, searchAmount } from "@/lib/budget/filter-transactions";
 import { easternToday } from "@/lib/dates";
 import { GoalsProvider } from "../goal-picker";
@@ -16,7 +16,6 @@ const SHOWN = 300;
 // request) and narrowed and sorted here.
 const SEARCHED = 10000;
 const PAGE = 1000;
-const COLUMNS = "id, account_id, category_id, posted_on, description, merchant, amount, pending, plaid_category, reviewed_at, goal_id";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 

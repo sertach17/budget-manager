@@ -40,6 +40,7 @@ pasted into either editor as is.
 | `20261115040000_gmail_confirm_link.sql` | Keeps Gmail's forwarding confirm link (Google's own hosts only) for emails that carry a link instead of a code |
 | `20261115050000_category_bank_matches.sql` | Lists which bank (Plaid) categories sort into each of your categories |
 | `20261124000000_push_alerts.sql` | Phone alerts: the site's push key pair (made by the server, nothing to paste), each device that turned alerts on, and up to when you were last told about new transactions. All server-only |
+| `20261203000000_transaction_splits.sql` | Split transactions: extra parts of a transaction, each in its own category, with the rest staying in the transaction's own category. A function replaces a transaction's parts in one step and checks them. Agents can read parts but never change them. Run it before merging the pull request that adds splits |
 
 ## Conventions
 

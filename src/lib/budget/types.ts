@@ -42,6 +42,16 @@ export type Transaction = {
   reviewed?: boolean;
   // The goal it's tagged to, if any. It keeps its category as well.
   goalId?: string | null;
+  // Parts of it in other categories (see splits.ts). What they don't cover
+  // stays in categoryId. Left out or empty means it isn't split.
+  splits?: TransactionSplit[];
+};
+
+// One part of a split transaction: an amount with the transaction's sign, in
+// one of your categories.
+export type TransactionSplit = {
+  categoryId: string;
+  amount: number;
 };
 
 export type Budget = {

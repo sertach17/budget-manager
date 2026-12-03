@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireTwoFactorUser } from "@/lib/auth";
 import { incomeCategory } from "@/lib/budget/income-category";
 import { NEW_INCOME } from "./new-income";
+import { MAX_SPLITS, readSplits, type SplitInput } from "@/lib/budget/splits";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -77,6 +78,44 @@ export async function markToReview(transactionIds: string[]): Promise<MoveResult
   if (error) {
     console.error("Moving transactions back to review failed:", error.message);
     return { ok: false, message: "Couldn't move it back to To review. Try again." };
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// Splits one transaction into parts in your categories, replacing any parts
+// it had; no parts un-splits it. What the parts don't cover stays in the
+// transaction's own category.
+export async function setTransactionSplits(transactionId: string, inputs: SplitInput[]): Promise<MoveResult> {
+  const { supabase } = await requireTwoFactorUser();
+  if (!UUID.test(transactionId)) return { ok: false, message: "That transaction couldn't be found." };
+  if (!Array.isArray(inputs) || inputs.length > MAX_SPLITS * 2) return { ok: false, message: "Those parts couldn't be read." };
+
+  // Row-level security limits both reads to your own rows.
+  const [transaction, categories] = await Promise.all([
+    supabase.from("transactions").select("amount").eq("id", transactionId).maybeSingle(),
+    supabase.from("categories").select("id"),
+  ]);
+  if (transaction.error || categories.error) {
+    console.error("Reading a transaction to split failed:", (transaction.error ?? categories.error)?.message);
+    return { ok: false, message: "Couldn't split it. Try again." };
+  }
+  if (!transaction.data) return { ok: false, message: "That transaction couldn't be found." };
+
+  const yours = new Set((categories.data ?? []).map((c) => c.id));
+  const parts = readSplits({ amount: Number(transaction.data.amount) }, inputs, (id) => yours.has(id));
+  if (typeof parts === "string") return { ok: false, message: parts };
+
+  // One database call swaps the old parts for the new ones and checks them
+  // again against the transaction.
+  const { error } = await supabase.rpc("set_transaction_splits", {
+    p_transaction_id: transactionId,
+    p_parts: parts.map((p) => ({ category_id: p.categoryId, amount: p.amount })),
+  });
+  if (error) {
+    console.error("Splitting a transaction failed:", error.message);
+    return { ok: false, message: "Couldn't split it. Try again." };
   }
 
   revalidatePath("/", "layout");
