@@ -9,6 +9,7 @@ import type { GoalResult } from "@/app/goals/actions";
 import { GoalsProvider } from "@/app/goal-picker";
 import { UnreviewProvider } from "@/app/review-undo";
 import { SplitsProvider } from "@/app/split-fields";
+import { DatesProvider } from "@/app/date-field";
 import { readGoal, type GoalInput } from "@/lib/budget/goal-input";
 import { NEW_INCOME } from "@/app/transactions/new-income";
 import { readManualTransaction, type ManualInput } from "@/lib/budget/manual-transaction";
@@ -101,6 +102,8 @@ export function DemoProvider({ today, children }: { today: string; children: Rea
   const [moves, setMoves] = useState<Record<string, string>>({});
   // Splits a visitor changed; an empty list un-splits one the demo started split.
   const [splitEdits, setSplitEdits] = useState<Record<string, TransactionSplit[]>>({});
+  // Dates a visitor changed, by transaction.
+  const [dateEdits, setDateEdits] = useState<Record<string, string>>({});
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set());
   // Ones moved back to "Pending to review", including ones the demo started reviewed.
   const [unreviewed, setUnreviewed] = useState<ReadonlySet<string>>(() => new Set());
@@ -290,6 +293,11 @@ export function DemoProvider({ today, children }: { today: string; children: Rea
     setSplitEdits((current) => ({ ...current, [transactionId]: splits }));
   }, []);
 
+  // A new date for a transaction; its own date again drops the change.
+  const redate = useCallback((transactionId: string, date: string) => {
+    setDateEdits((current) => ({ ...current, [transactionId]: date }));
+  }, []);
+
   // An empty categoryId means "sort by my bank's category" again, which in
   // the demo is the category it came with.
   const move = useCallback((transactionId: string, categoryId: string) => {
@@ -320,7 +328,14 @@ export function DemoProvider({ today, children }: { today: string; children: Rea
         const tag = t.id in goalTags ? goalTags[t.id] || null : (t.goalId ?? null);
         // A deleted goal takes its tags with it.
         const splits = t.id in splitEdits ? splitEdits[t.id] : (t.splits ?? []);
-        const tagged = { ...moved, goalId: tag && goalIds.has(tag) ? tag : null, splits };
+        const redated = dateEdits[t.id] && dateEdits[t.id] !== t.postedOn ? dateEdits[t.id] : null;
+        const tagged = {
+          ...moved,
+          goalId: tag && goalIds.has(tag) ? tag : null,
+          splits,
+          postedOn: redated ?? t.postedOn,
+          originalPostedOn: redated ? t.postedOn : null,
+        };
         if (reviewed.has(t.id)) return { ...tagged, reviewed: true };
         return unreviewed.has(t.id) ? { ...tagged, reviewed: false } : tagged;
       }),
@@ -345,13 +360,15 @@ export function DemoProvider({ today, children }: { today: string; children: Rea
       updateGoal,
       deleteGoal,
     };
-  }, [base, moves, splitEdits, reviewed, unreviewed, ownAccounts, uploaded, goals, goalTags, today, move, review, addAccount, updateAccount, deleteAccount, checkUpload, saveUpload, addManual, createGoal, updateGoal, deleteGoal]);
+  }, [base, moves, splitEdits, dateEdits, reviewed, unreviewed, ownAccounts, uploaded, goals, goalTags, today, move, review, addAccount, updateAccount, deleteAccount, checkUpload, saveUpload, addManual, createGoal, updateGoal, deleteGoal]);
 
   return (
     <DemoContext.Provider value={value}>
       <GoalsProvider goals={goals.map((g) => ({ id: g.id, name: g.name }))} onSetGoal={setGoal}>
         <UnreviewProvider onUnreview={unreview}>
-          <SplitsProvider onSplit={split}>{children}</SplitsProvider>
+          <SplitsProvider onSplit={split}>
+            <DatesProvider onRedate={redate}>{children}</DatesProvider>
+          </SplitsProvider>
         </UnreviewProvider>
       </GoalsProvider>
     </DemoContext.Provider>

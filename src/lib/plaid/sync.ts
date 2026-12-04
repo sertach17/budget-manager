@@ -102,7 +102,8 @@ export async function syncPlaidItem(admin: SupabaseClient, item: PlaidItemRow) {
           fingerprint: `plaid:${t.transaction_id}`,
         }));
       // A pending transaction that posts comes back under a new id. Read the
-      // pending row's review mark, hand-picked category and split parts
+      // pending row's review mark, hand-picked category, the date you picked
+      // and split parts
       // before it goes, so the posted one doesn't wait for review again.
       const postedFrom = new Map(
         page.added
@@ -112,7 +113,7 @@ export async function syncPlaidItem(admin: SupabaseClient, item: PlaidItemRow) {
       const { data: carried, error: carriedError } = postedFrom.size
         ? await admin
             .from("transactions")
-            .select("id, plaid_transaction_id, reviewed_at, category_id, transaction_splits(category_id, amount, position)")
+            .select("id, plaid_transaction_id, reviewed_at, category_id, chosen_posted_on, transaction_splits(category_id, amount, position)")
             .eq("user_id", item.user_id)
             .in("plaid_transaction_id", [...postedFrom.keys()])
         : { data: [], error: null };
@@ -126,10 +127,12 @@ export async function syncPlaidItem(admin: SupabaseClient, item: PlaidItemRow) {
 
       for (const pending of carried ?? []) {
         const splits = (pending.transaction_splits ?? []) as { category_id: string; amount: number | string; position: number }[];
-        if (!pending.reviewed_at && !pending.category_id && !splits.length) continue;
+        if (!pending.reviewed_at && !pending.category_id && !pending.chosen_posted_on && !splits.length) continue;
         const { data: posted, error } = await admin
           .from("transactions")
-          .update({ reviewed_at: pending.reviewed_at, category_id: pending.category_id })
+          // A database trigger keeps the chosen date in posted_on and
+          // remembers the bank's posted date in source_posted_on.
+          .update({ reviewed_at: pending.reviewed_at, category_id: pending.category_id, chosen_posted_on: pending.chosen_posted_on })
           .eq("user_id", item.user_id)
           .eq("plaid_transaction_id", postedFrom.get(pending.plaid_transaction_id as string)!)
           .select("id");

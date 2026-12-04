@@ -33,7 +33,10 @@ export type Transaction = {
   // The category you picked by hand, if any; categoryId may instead come
   // from your bank's category.
   chosenCategoryId?: string | null;
-  postedOn: string; // YYYY-MM-DD
+  postedOn: string; // YYYY-MM-DD, the date you picked if you changed it
+  // The date it came with (from the bank, Apple Wallet, an upload or what you
+  // typed), set only when you picked another date.
+  originalPostedOn?: string | null;
   description: string;
   merchant: string | null;
   amount: number;

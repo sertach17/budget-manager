@@ -22,6 +22,9 @@ export type TransactionRow = {
   account_id: string;
   category_id: string | null;
   posted_on: string;
+  // The date it came with, kept only while you've picked another
+  // (see migration 20261204000000_transaction_dates.sql).
+  source_posted_on?: string | null;
   description: string;
   merchant: string | null;
   amount: number | string;
@@ -41,7 +44,7 @@ export type SplitRow = {
 
 // The transaction columns every page reads, with its split parts.
 export const TRANSACTION_COLUMNS =
-  "id, account_id, category_id, posted_on, description, merchant, amount, pending, plaid_category, reviewed_at, goal_id, transaction_splits(category_id, amount, position)";
+  "id, account_id, category_id, posted_on, source_posted_on, description, merchant, amount, pending, plaid_category, reviewed_at, goal_id, transaction_splits(category_id, amount, position)";
 
 export type GoalRow = {
   id: string;
@@ -226,6 +229,7 @@ export function budgetDataFromRows(rows: {
       categoryId,
       chosenCategoryId: t.category_id && categories.has(t.category_id) ? t.category_id : null,
       postedOn: t.posted_on,
+      originalPostedOn: t.source_posted_on ?? null,
       description: t.merchant || t.description,
       merchant: t.merchant,
       amount: num(t.amount),

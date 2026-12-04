@@ -40,6 +40,8 @@ export function toRows(
       amount: t.amount,
       shownAmount: part ?? undefined,
       pending: t.pending,
+      postedOn: t.postedOn,
+      originalPostedOn: t.originalPostedOn ?? null,
       detail: [
         part !== null ? `Part of ${money.format(t.amount)}` : null,
         first,

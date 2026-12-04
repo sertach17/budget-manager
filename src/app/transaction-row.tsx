@@ -3,12 +3,15 @@
 import type { PickCategory, TransactionSplit } from "@/lib/budget/types";
 import { readSplits } from "@/lib/budget/splits";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { markReviewed, markToReview, setTransactionCategory, setTransactionSplits } from "./transactions/actions";
+import { markReviewed, markToReview, setTransactionCategory, setTransactionDate, setTransactionSplits } from "./transactions/actions";
 import { setTransactionGoal } from "./goals/actions";
 import { CategoryOptions } from "./category-options";
 import { useGoalPicker } from "./goal-picker";
 import { useUnreview } from "./review-undo";
 import { SplitFields, splitInputs, splitsChanged, useSplits } from "./split-fields";
+import { DateField, useDates } from "./date-field";
+import { readTransactionDate } from "@/lib/budget/transaction-date";
+import { easternToday } from "@/lib/dates";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
@@ -20,6 +23,8 @@ export type RowTransaction = {
   // transaction in the category a page is about.
   shownAmount?: number;
   pending: boolean;
+  postedOn: string; // YYYY-MM-DD
+  originalPostedOn?: string | null; // the date it came with, when you changed it
   detail: string; // e.g. "Restaurants · Chase Checking ···7682"
   color: string;
   categoryId: string | null; // your category, or null when it follows the bank's
@@ -71,7 +76,7 @@ function Tags({ t }: { t: RowTransaction }) {
 
 // One transaction. Tap it to open a panel where you move it to another of
 // your categories, tag it to one of your goals (it keeps its category), and
-// split it into parts in several categories, and
+// split it into parts in several categories, change its date, and
 // save and mark it reviewed in one tap. A reviewed one can be moved back to
 // "Pending to review". On a phone the panel slides up from the bottom of the
 // screen, with each choice full width and labelled.
@@ -99,6 +104,9 @@ export function TransactionRow({
   const { onUnreview } = useUnreview();
   const { onSplit } = useSplits();
   const [splitRows, setSplitRows] = useState(() => splitInputs(t.splits));
+  const { onRedate } = useDates();
+  const [dateChoice, setDateChoice] = useState(t.postedOn);
+  const today = easternToday();
   const sheet = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -125,12 +133,16 @@ export function TransactionRow({
       setSavingBack(false);
       const parts = checkedSplits();
       if (typeof parts === "string") return setMessage(parts);
+      const dated = dateChoice !== t.postedOn;
+      const day = readTransactionDate(dateChoice, today);
+      if (dated && !day.ok) return setMessage(day.message);
       const moved = choice !== (t.categoryId ?? "");
       const tagged = goalChoice !== (t.goalId ?? "");
       const split = splitsChanged(t.amount, t.splits, splitRows, categories);
       const review = andReview && !t.reviewed;
-      if (onMove || onSetGoal || onReview || onSplit) {
+      if (onMove || onSetGoal || onReview || onSplit || onRedate) {
         if (moved) onMove?.(t.id, choice);
+        if (dated) onRedate?.(t.id, dateChoice);
         if (tagged) onSetGoal?.(t.id, goalChoice);
         if (split) onSplit?.(t.id, parts);
         if (review) onReview?.([t.id]);
@@ -149,6 +161,10 @@ export function TransactionRow({
         const result = await setTransactionSplits(t.id, splitRows);
         if (!result.ok) return setMessage(result.message ?? "Couldn't split it.");
       }
+      if (dated) {
+        const result = await setTransactionDate(t.id, dateChoice);
+        if (!result.ok) return setMessage(result.message ?? "Couldn't change the date.");
+      }
       if (review) {
         const result = await markReviewed([t.id]);
         if (!result.ok) return setMessage(result.message ?? "Saved, but couldn't mark it reviewed.");
@@ -165,11 +181,15 @@ export function TransactionRow({
       setSavingBack(true);
       const parts = checkedSplits();
       if (typeof parts === "string") return setMessage(parts);
+      const dated = dateChoice !== t.postedOn;
+      const day = readTransactionDate(dateChoice, today);
+      if (dated && !day.ok) return setMessage(day.message);
       const moved = choice !== (t.categoryId ?? "");
       const tagged = goalChoice !== (t.goalId ?? "");
       const split = splitsChanged(t.amount, t.splits, splitRows, categories);
-      if (onMove || onSetGoal || onReview || onUnreview || onSplit) {
+      if (onMove || onSetGoal || onReview || onUnreview || onSplit || onRedate) {
         if (moved) onMove?.(t.id, choice);
+        if (dated) onRedate?.(t.id, dateChoice);
         if (tagged) onSetGoal?.(t.id, goalChoice);
         if (split) onSplit?.(t.id, parts);
         onUnreview?.([t.id]);
@@ -187,6 +207,10 @@ export function TransactionRow({
       if (split) {
         const result = await setTransactionSplits(t.id, splitRows);
         if (!result.ok) return setMessage(result.message ?? "Couldn't split it.");
+      }
+      if (dated) {
+        const result = await setTransactionDate(t.id, dateChoice);
+        if (!result.ok) return setMessage(result.message ?? "Couldn't change the date.");
       }
       const result = await markToReview([t.id]);
       if (!result.ok) return setMessage(result.message ?? "Saved, but couldn't move it back to To review.");
@@ -299,6 +323,15 @@ export function TransactionRow({
                 Split into categories
               </button>
             ) : null}
+            <DateField
+              transactionId={t.id}
+              value={dateChoice}
+              onChange={setDateChoice}
+              today={today}
+              postedOn={t.postedOn}
+              originalPostedOn={t.originalPostedOn ?? null}
+              pending={t.pending}
+            />
             {goals.length ? (
               <div>
                 <label htmlFor={`goal-${t.id}`} className="mb-1.5 block text-sm font-medium text-white/70">
