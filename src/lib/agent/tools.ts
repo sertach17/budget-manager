@@ -6,7 +6,8 @@ import { allGoalProgress } from "@/lib/budget/goals";
 import { readGoal, type GoalInput } from "@/lib/budget/goal-input";
 import { readManualTransaction } from "@/lib/budget/manual-transaction";
 import { summarizeMonth } from "@/lib/budget/summary";
-import { inCategory } from "@/lib/budget/splits";
+import { inCategory, MAX_SPLITS, readSplits } from "@/lib/budget/splits";
+import { chosenDate, readTransactionDate } from "@/lib/budget/transaction-date";
 import type { TransactionRow } from "@/lib/budget/from-db";
 import { easternToday } from "@/lib/dates";
 import { statementFingerprints } from "@/lib/statements/parse";
@@ -19,8 +20,9 @@ import { describeTransaction, loadBudgetData, monthRange, ReadError, readRows, T
 
 // The tools a connected AI agent can call. Reads cover accounts,
 // transactions, budgets, income, goals and Pending to review. Writes can
-// change a transaction's category or goal, mark transactions reviewed, add a
-// transaction, add or change a goal, and set a budget. It can also start a
+// change a transaction's category, goal or date, split it into categories,
+// mark transactions reviewed, add a transaction, add or change a goal, and
+// set a budget. It can also start a
 // bank sync, at most every 30 minutes. Nothing deletes, and nothing touches
 // bank links, settings or two-factor. The database enforces
 // the same limits, so a tool can't do more than this even by mistake.
@@ -371,7 +373,7 @@ export function registerAgentTools(server: McpServer) {
     {
       title: "Change a transaction's category",
       description:
-        "Puts a transaction in one of your categories. Use null to send it back to your bank's category. On a split transaction this moves only the rest, what its parts don't cover; the parts can only be changed on the website.",
+        "Puts a transaction in one of your categories. Use null to send it back to your bank's category. On a split transaction this moves only the rest, what its parts don't cover; split_transaction changes the parts.",
       inputSchema: z.object({ transactionId: id("transactions"), categoryId: id("categories").nullable() }),
       annotations: WRITE,
     },
@@ -414,6 +416,98 @@ export function registerAgentTools(server: McpServer) {
       const what = `${t.merchant || t.description} (${usd(Number(t.amount))}, ${t.posted_on})`;
       const message = goal ? `Tagged ${what} to ${goal.name}.` : `Took the goal off ${what}.`;
       await logChange(s, "set_transaction_goal", message);
+      return { ok: true, message };
+    }),
+  );
+
+  server.registerTool(
+    "set_transaction_date",
+    {
+      title: "Change a transaction's date",
+      description:
+        "Moves a transaction to another day, and so to that day's month in your budgets. Not in the future. Use null, or the date it came with (originalDate), to go back to that date. Pending charges can be moved too; the date stays when your bank or Apple Wallet updates it or when it posts. It doesn't move an account's balance.",
+      inputSchema: z.object({
+        transactionId: id("transactions"),
+        date: day.nullable().describe("The new date, like 2026-11-28, or null for the date it came with."),
+      }),
+      annotations: WRITE,
+    },
+    tool(async (args: { transactionId: string; date: string | null }, s) => {
+      const { data: row, error: readError } = await s.supabase
+        .from("transactions")
+        .select("posted_on, source_posted_on")
+        .eq("id", args.transactionId)
+        .maybeSingle();
+      if (readError) console.error("Agent date read failed:", readError.message);
+      if (readError || !row) throw new ToolError("Couldn't find that transaction. Check the id.");
+
+      let chosen: string | null = null;
+      if (args.date !== null) {
+        const picked = readTransactionDate(args.date, easternToday());
+        if (!picked.ok) throw new ToolError(picked.message);
+        chosen = chosenDate(picked.date, { postedOn: row.posted_on, originalPostedOn: row.source_posted_on });
+      }
+      const { data, error } = await s.supabase
+        .from("transactions")
+        .update({ chosen_posted_on: chosen })
+        .eq("id", args.transactionId)
+        .select("id, description, merchant, amount, posted_on");
+      if (error) console.error("Agent date change failed:", error.message);
+      if (error || !data?.length) throw new ToolError("Couldn't change the date. Try again.");
+      const t = data[0];
+      const what = `${t.merchant || t.description} (${usd(Number(t.amount))})`;
+      const message = chosen ? `Moved ${what} to ${t.posted_on}.` : `Put ${what} back on its own date, ${t.posted_on}.`;
+      await logChange(s, "set_transaction_date", message);
+      return { ok: true, date: t.posted_on, message };
+    }),
+  );
+
+  server.registerTool(
+    "split_transaction",
+    {
+      title: "Split a transaction into categories",
+      description: `Splits one transaction across your categories. Each part is an amount in dollars (always positive) and one of your categories; whatever the parts don't cover stays in the transaction's own category. This replaces any parts it had. An empty list takes the split off. Up to ${MAX_SPLITS} parts, and together no more than the transaction.`,
+      inputSchema: z.object({
+        transactionId: id("transactions"),
+        parts: z
+          .array(z.object({ categoryId: id("categories"), amount: money.positive().describe("Dollars, always positive.") }))
+          .max(MAX_SPLITS)
+          .describe("The parts, or [] to take the split off."),
+      }),
+      annotations: WRITE,
+    },
+    tool(async (args: { transactionId: string; parts: { categoryId: string; amount: number }[] }, s) => {
+      const [transaction, categories] = await Promise.all([
+        s.supabase.from("transactions").select("description, merchant, amount, posted_on").eq("id", args.transactionId).maybeSingle(),
+        s.supabase.from("categories").select("id, name"),
+      ]);
+      if (transaction.error || categories.error) {
+        console.error("Agent split read failed:", (transaction.error ?? categories.error)?.message);
+        throw new ToolError("Couldn't split it. Try again.");
+      }
+      if (!transaction.data) throw new ToolError("Couldn't find that transaction. Check the id.");
+      const names = new Map((categories.data ?? []).map((c) => [c.id, c.name.trim()]));
+      const parts = readSplits(
+        { amount: Number(transaction.data.amount) },
+        args.parts.map((p) => ({ amount: p.amount.toFixed(2), categoryId: p.categoryId })),
+        (c) => names.has(c),
+      );
+      if (typeof parts === "string") throw new ToolError(parts.replace("Pick one of your categories", "Use one of your categories (list_categories)"));
+
+      const { error } = await s.supabase.rpc("set_transaction_splits", {
+        p_transaction_id: args.transactionId,
+        p_parts: parts.map((p) => ({ category_id: p.categoryId, amount: p.amount })),
+      });
+      if (error) {
+        console.error("Agent split failed:", error.message);
+        throw new ToolError("Couldn't split it. Try again.");
+      }
+      const t = transaction.data;
+      const what = `${t.merchant || t.description} (${usd(Number(t.amount))}, ${t.posted_on})`;
+      const message = parts.length
+        ? `Split ${what}: ${parts.map((p) => `${usd(p.amount)} to ${names.get(p.categoryId)}`).join(", ")}; the rest stays in its own category.`
+        : `Took the split off ${what}.`;
+      await logChange(s, "split_transaction", message);
       return { ok: true, message };
     }),
   );

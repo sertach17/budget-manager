@@ -77,7 +77,11 @@ export function describeTransaction(t: Transaction, data: BudgetData) {
   return {
     id: t.id,
     date: t.postedOn,
+    // The date it came with, when you or an agent picked another; date above
+    // is the one budgets use.
+    originalDate: t.originalPostedOn ?? null,
     description: t.description,
+    merchant: t.merchant,
     amount: t.amount,
     account: account ? { id: account.id, name: account.name } : null,
     category: category

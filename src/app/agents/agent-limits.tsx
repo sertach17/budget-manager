@@ -2,7 +2,8 @@
 // on the Connected agents page. The database enforces the same list.
 export const AGENT_CAN_READ = ["Accounts and balances", "Transactions", "Budgets by month", "Income", "Goals", "Pending to review"];
 export const AGENT_CAN_CHANGE = [
-  "Change a transaction's category or goal",
+  "Change a transaction's category, goal or date",
+  "Split a transaction into categories",
   "Mark transactions reviewed",
   "Add a transaction (it waits under Pending to review)",
   "Add or change a goal",

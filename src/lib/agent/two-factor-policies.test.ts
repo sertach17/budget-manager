@@ -4,7 +4,7 @@
 // agent_approved() (supabase/migrations/20261116030000_agent_approvals.sql).
 // A table added later with the plain "Require two-factor" rule hides its rows
 // from every agent without an error, as transaction_splits did until
-// 20261205000000_agent_reads_splits.sql. This checks each such table ends up
+// 20261205000000_agent_splits_and_dates.sql. This checks each such table ends up
 // with the agent-aware rule.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";

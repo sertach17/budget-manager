@@ -78,7 +78,7 @@ Tables, by migration:
 | `accounts` | Bank, card, Apple and own (manual) accounts with balances |
 | `categories` | The owner's categories, groups, and which Plaid categories map to each (`plaid_categories`) |
 | `transactions` | Every transaction: `amount` (below 0 = out), `posted_on` (the date everything reads), `chosen_posted_on` (a date the owner picked) and `source_posted_on` (the date it came with, kept while the owner's date stands), `source`, `fingerprint` (stops duplicates), `category_id`, `goal_id`, `reviewed_at` (null = Pending to review), `plaid_category`, `wallet_transaction_id` |
-| `transaction_splits` | Extra parts of a split transaction, each in its own category (same sign as the transaction). What the parts don't cover stays in the transaction's own category. Changed only through `set_transaction_splits`; agents can read but not change them |
+| `transaction_splits` | Extra parts of a split transaction, each in its own category (same sign as the transaction). What the parts don't cover stays in the transaction's own category. Changed only through `set_transaction_splits`, by the owner or an agent |
 | `budgets` | Budget amount per category per month |
 | `imports` | Statement and screenshot uploads |
 | `plaid_items` | Plaid connections and access tokens (server-only) |
@@ -158,8 +158,9 @@ WalletFeed update never puts the old date back. Plaid gives a pending charge a
 new id when it posts, so `sync.ts` copies `chosen_posted_on` to the posted row
 like the category and review mark; a WalletFeed purchase keeps its row.
 Picking the original date again (or "Use original date") clears
-`chosen_posted_on`, and the source's latest date comes back. Agents can't
-change dates (`agent_column_limits`). Changing the date of a transaction on an
+`chosen_posted_on`, and the source's latest date comes back. Agents (tool
+`set_transaction_date`) can change only `chosen_posted_on`, never `posted_on` or `source_posted_on`
+(`agent_column_limits`). Changing the date of a transaction on an
 own account doesn't move that account's balance, which already counts it.
 
 ## Phone alerts and icon badge
@@ -182,14 +183,17 @@ two-factor only if its sign-in started within 15 minutes of that approval
 plus extra rules for agents.
 Every table an agent reads needs that agent-aware two-factor rule; a table
 with the plain aal2 rule silently returns nothing to agents (this hid split
-parts from agents until `20261205000000_agent_reads_splits.sql`).
+parts from agents until `20261205000000_agent_splits_and_dates.sql`).
 `src/lib/agent/two-factor-policies.test.ts` checks the migrations for it.
 
 Tools (`src/lib/agent/tools.ts`): `list_accounts`, `list_categories`,
 `search_transactions`, `get_budget_month`, `get_income`, `list_goals`,
 `list_pending_review`, `set_transaction_category`, `set_transaction_goal`,
-`mark_reviewed`, `add_transaction`, `create_goal`, `update_goal`,
-`set_budget`, `sync_banks`. Agents can't delete anything or touch bank links,
+`set_transaction_date`, `split_transaction`, `mark_reviewed`,
+`add_transaction`, `create_goal`, `update_goal`, `set_budget`, `sync_banks`.
+Agents split only through `set_transaction_splits()` (the table lets an
+agent's parts in only while that function runs) and change dates only through
+`chosen_posted_on` (`agent_column_limits`). Agents can't delete anything or touch bank links,
 Venmo, uploads, categories, settings or two-factor. Writes are logged to
 `agent_activity` and shown on the Connected agents page (`/agents`). Agents
 stay connected when the owner signs out of the website (PR #29).
@@ -247,7 +251,7 @@ get a bottom tab bar. The header sits at `z-30` so menus draw over cards.
 | #38 | Dec 2 | Handover docs (this file, CLAUDE.md, README) |
 | #39 | Dec 3 | Split a transaction into categories |
 | #40 | Dec 4 | Change a transaction's date, pending ones too |
-| #41 | Dec 5 | Agents see split parts (database rule fix) |
+| #41 | Dec 5 | Agents see split parts, split transactions and change dates |
 
 Each PR's description on GitHub has the details and the reasoning.
 
