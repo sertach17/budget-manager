@@ -35,6 +35,7 @@ $q$; end $mig$;
 | `20261124000000_push_alerts.sql` | Nov 23, 2026, in the SQL Editor |
 | `20261203000000_transaction_splits.sql` | Dec 3, 2026, through Vercel's Query tab |
 | `20261204000000_transaction_dates.sql` | Dec 5, 2026, through Vercel's Query tab |
+| `20261205000000_agent_reads_splits.sql` | Not yet |
 
 `20261115010000_require_two_factor.sql` is already one block, so it can be
 pasted into either editor as is.
@@ -55,6 +56,7 @@ pasted into either editor as is.
 | `20261124000000_push_alerts.sql` | Phone alerts: the site's push key pair (made by the server, nothing to paste), each device that turned alerts on, and up to when you were last told about new transactions. All server-only |
 | `20261203000000_transaction_splits.sql` | Split transactions: extra parts of a transaction, each in its own category, with the rest staying in the transaction's own category. A function replaces a transaction's parts in one step and checks them. Agents can read parts but never change them. Run it before merging the pull request that adds splits |
 | `20261204000000_transaction_dates.sql` | Changing a transaction's date: `chosen_posted_on` (your date) and `source_posted_on` (the date it came with), and a trigger that keeps your date in `posted_on` when a bank or WalletFeed update comes in. Agents can't change either. Run it before merging the pull request that adds date changes |
+| `20261205000000_agent_reads_splits.sql` | Lets connected agents read split parts: gives `transaction_splits` the same two-factor rule as transactions, so an agent you allowed passes it. Before this, agents saw split transactions as one charge. One statement, so it pastes into either editor as is |
 
 ## Conventions
 

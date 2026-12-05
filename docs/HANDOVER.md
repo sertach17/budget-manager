@@ -180,6 +180,10 @@ Supabase's OAuth server with the owner's login, and the owner approves it on
 two-factor only if its sign-in started within 15 minutes of that approval
 (`..._agent_approvals.sql`). The token acts as the owner, so RLS applies,
 plus extra rules for agents.
+Every table an agent reads needs that agent-aware two-factor rule; a table
+with the plain aal2 rule silently returns nothing to agents (this hid split
+parts from agents until `20261205000000_agent_reads_splits.sql`).
+`src/lib/agent/two-factor-policies.test.ts` checks the migrations for it.
 
 Tools (`src/lib/agent/tools.ts`): `list_accounts`, `list_categories`,
 `search_transactions`, `get_budget_month`, `get_income`, `list_goals`,
@@ -243,6 +247,7 @@ get a bottom tab bar. The header sits at `z-30` so menus draw over cards.
 | #38 | Dec 2 | Handover docs (this file, CLAUDE.md, README) |
 | #39 | Dec 3 | Split a transaction into categories |
 | #40 | Dec 4 | Change a transaction's date, pending ones too |
+| #41 | Dec 5 | Agents see split parts (database rule fix) |
 
 Each PR's description on GitHub has the details and the reasoning.
 

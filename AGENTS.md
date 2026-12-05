@@ -36,6 +36,10 @@ together and what's open.
    listed in `src/app/agents/agent-limits.tsx`, implemented in
    `src/lib/agent/tools.ts`, and enforced by row-level security in the
    migrations. Change all three together.
+   A new table agents may read needs the agent-aware two-factor rule
+   (`... = 'aal2' or (select public.agent_approved())`, see
+   `..._agent_approvals.sql`); the plain rule hides its rows from agents
+   without an error. `src/lib/agent/two-factor-policies.test.ts` checks this.
 7. **Run the checks.** `npm run lint`, `npx tsc --noEmit`, `npm test` and
    `npm run build` must pass. Check the demo page you touched at phone width
    (about 390px) and desktop width.
