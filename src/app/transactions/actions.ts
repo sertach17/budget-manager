@@ -5,6 +5,8 @@ import { requireTwoFactorUser } from "@/lib/auth";
 import { incomeCategory } from "@/lib/budget/income-category";
 import { NEW_INCOME } from "./new-income";
 import { MAX_SPLITS, readSplits, type SplitInput } from "@/lib/budget/splits";
+import { chosenDate, readTransactionDate } from "@/lib/budget/transaction-date";
+import { easternToday } from "@/lib/dates";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -116,6 +118,43 @@ export async function setTransactionSplits(transactionId: string, inputs: SplitI
   if (error) {
     console.error("Splitting a transaction failed:", error.message);
     return { ok: false, message: "Couldn't split it. Try again." };
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// Moves one transaction to another date, which also moves it to that day's
+// month in your budgets. Picking the date it came with goes back to its
+// bank's date. The database keeps your date when a bank or Apple Wallet
+// update comes in, and when a pending bank charge posts.
+export async function setTransactionDate(transactionId: string, date: string): Promise<MoveResult> {
+  const { supabase } = await requireTwoFactorUser();
+  if (!UUID.test(transactionId)) return { ok: false, message: "That transaction couldn't be found." };
+  const picked = readTransactionDate(date, easternToday());
+  if (!picked.ok) return { ok: false, message: picked.message };
+
+  // Row-level security limits the read and the change to your own rows.
+  const { data: row, error: readError } = await supabase
+    .from("transactions")
+    .select("posted_on, source_posted_on")
+    .eq("id", transactionId)
+    .maybeSingle();
+  if (readError) {
+    console.error("Reading a transaction to change its date failed:", readError.message);
+    return { ok: false, message: "Couldn't change the date. Try again." };
+  }
+  if (!row) return { ok: false, message: "That transaction couldn't be found." };
+
+  const chosen = chosenDate(picked.date, { postedOn: row.posted_on, originalPostedOn: row.source_posted_on });
+  const { data, error } = await supabase
+    .from("transactions")
+    .update({ chosen_posted_on: chosen })
+    .eq("id", transactionId)
+    .select("id");
+  if (error || !data?.length) {
+    if (error) console.error("Changing a transaction's date failed:", error.message);
+    return { ok: false, message: "Couldn't change the date. Try again." };
   }
 
   revalidatePath("/", "layout");

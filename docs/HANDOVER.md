@@ -2,7 +2,7 @@
 
 Everything a new person or AI agent needs to pick up this project and carry
 on. Read this, then `AGENTS.md` (the rules), then the code. Last updated
-Dec 2, 2026, at `main` after PR #37.
+Dec 4, 2026, with the date change (PR #40).
 
 ## What it is
 
@@ -77,7 +77,7 @@ Tables, by migration:
 | --- | --- |
 | `accounts` | Bank, card, Apple and own (manual) accounts with balances |
 | `categories` | The owner's categories, groups, and which Plaid categories map to each (`plaid_categories`) |
-| `transactions` | Every transaction: `amount` (below 0 = out), `posted_on`, `source`, `fingerprint` (stops duplicates), `category_id`, `goal_id`, `reviewed_at` (null = Pending to review), `plaid_category`, `wallet_transaction_id` |
+| `transactions` | Every transaction: `amount` (below 0 = out), `posted_on` (the date everything reads), `chosen_posted_on` (a date the owner picked) and `source_posted_on` (the date it came with, kept while the owner's date stands), `source`, `fingerprint` (stops duplicates), `category_id`, `goal_id`, `reviewed_at` (null = Pending to review), `plaid_category`, `wallet_transaction_id` |
 | `transaction_splits` | Extra parts of a split transaction, each in its own category (same sign as the transaction). What the parts don't cover stays in the transaction's own category. Changed only through `set_transaction_splits`; agents can read but not change them |
 | `budgets` | Budget amount per category per month |
 | `imports` | Statement and screenshot uploads |
@@ -147,6 +147,20 @@ in `src/lib/budget/splits.ts`, so month totals, category pages ("Part of $X"),
 the category filter and agent search count each part in its own category. A
 split transaction is still reviewed and tagged with a goal as one transaction.
 A pending bank charge that posts keeps its parts (`src/lib/plaid/sync.ts`).
+
+Dates: the Date field in the edit panel (`src/app/date-field.tsx`) moves a
+transaction to another day (not in the future), and so to that day's month in
+budgets and totals. The server action `setTransactionDate` saves it in
+`chosen_posted_on`; a trigger (`keep_chosen_date`, migration
+`20261204000000_transaction_dates.sql`) keeps that date in `posted_on` and
+remembers the source's own date in `source_posted_on`, so a Plaid or
+WalletFeed update never puts the old date back. Plaid gives a pending charge a
+new id when it posts, so `sync.ts` copies `chosen_posted_on` to the posted row
+like the category and review mark; a WalletFeed purchase keeps its row.
+Picking the original date again (or "Use original date") clears
+`chosen_posted_on`, and the source's latest date comes back. Agents can't
+change dates (`agent_column_limits`). Changing the date of a transaction on an
+own account doesn't move that account's balance, which already counts it.
 
 ## Phone alerts and icon badge
 
@@ -228,6 +242,7 @@ get a bottom tab bar. The header sits at `z-30` so menus draw over cards.
 | #37 | Nov 27 | Search, sort and filter on Transactions |
 | #38 | Dec 2 | Handover docs (this file, CLAUDE.md, README) |
 | #39 | Dec 3 | Split a transaction into categories |
+| #40 | Dec 4 | Change a transaction's date, pending ones too |
 
 Each PR's description on GitHub has the details and the reasoning.
 
