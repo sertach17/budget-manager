@@ -34,7 +34,7 @@ $q$; end $mig$;
 | `20261120000000_walletfeed.sql` | Yes (its feature is live; date not recorded) |
 | `20261124000000_push_alerts.sql` | Nov 23, 2026, in the SQL Editor |
 | `20261203000000_transaction_splits.sql` | Dec 3, 2026, through Vercel's Query tab |
-| `20261204000000_transaction_dates.sql` | Not yet |
+| `20261204000000_transaction_dates.sql` | Dec 5, 2026, through Vercel's Query tab |
 
 `20261115010000_require_two_factor.sql` is already one block, so it can be
 pasted into either editor as is.
