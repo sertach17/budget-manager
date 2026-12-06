@@ -1,5 +1,6 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireTwoFactorUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -8,6 +9,19 @@ export type VenmoFormState = { ok: boolean; message: string } | null;
 
 // The address Cloudflare listens on and hands to the Venmo email worker.
 const INBOUND_ADDRESS = (process.env.VENMO_INBOUND_ADDRESS ?? "venmo@torrezhq.com").toLowerCase();
+
+// Each person's Venmo emails need their own forwarding address, because the
+// address picks whose feed an email fills. The first person gets the plain
+// address; anyone after gets a "+" address on it, like venmo+k3x9q2mf@...,
+// which Cloudflare Email Routing hands to the same worker once Subaddressing
+// is on (see cloudflare/venmo-email-worker/README.md).
+async function freeInboundAddress(admin: ReturnType<typeof createAdminClient>) {
+  const { data: taken } = await admin.from("venmo_feeds").select("inbound_address").eq("inbound_address", INBOUND_ADDRESS).maybeSingle();
+  if (!taken) return INBOUND_ADDRESS;
+  const [local, domain] = INBOUND_ADDRESS.split("@");
+  const tag = randomBytes(6).toString("base64url").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8);
+  return `${local.split("+")[0]}+${tag}@${domain}`;
+}
 
 function readBalance(value: FormDataEntryValue | null) {
   if (typeof value !== "string") return null;
@@ -47,7 +61,7 @@ export async function startVenmo(_prev: VenmoFormState, form: FormData): Promise
   const { error } = await admin.from("venmo_feeds").insert({
     user_id: userId,
     account_id: account.id,
-    inbound_address: INBOUND_ADDRESS,
+    inbound_address: await freeInboundAddress(admin),
     mailbox,
     balance_set_at: now,
   });

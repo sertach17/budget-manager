@@ -9,6 +9,13 @@ Venmo isn't connected through Plaid. Its emails are forwarded to the app:
    `venmo@torrezhq.com` and sends it to this worker (`worker.js`).
 3. **The worker** posts the raw email to
    `https://budget.torrezhq.com/api/venmo/inbound`.
+   Each person has their own address, because the address picks whose
+   Venmo feed an email fills. The first person to set up Venmo gets
+   `venmo@torrezhq.com`; anyone after gets a `+` address such as
+   `venmo+k3x9q2mf@torrezhq.com`, shown on their Banks page. For those to
+   reach the worker, turn on **Email → Email Routing → Settings →
+   Subaddressing** in Cloudflare (once). The worker passes the full address
+   on, so nothing in it changes.
 4. **The app** checks the email's DKIM signature (it must really come from
    venmo.com and be addressed to your own mailbox), reads the amount, and adds
    the transaction to the Venmo account once, by Venmo's transaction ID.

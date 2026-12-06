@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { easternToday } from "@/lib/dates";
+import { DemoProfileProvider } from "../profile-context";
 import { DemoProvider } from "./demo-state";
 
 // Public demo for visitors such as recruiters. It mirrors the signed-in site
@@ -11,7 +12,11 @@ import { DemoProvider } from "./demo-state";
 async function DemoShell({ children }: { children: React.ReactNode }) {
   // Read the date per request, not at build time, so the demo stays current.
   await connection();
-  return <DemoProvider today={easternToday()}>{children}</DemoProvider>;
+  return (
+    <DemoProvider today={easternToday()}>
+      <DemoProfileProvider>{children}</DemoProfileProvider>
+    </DemoProvider>
+  );
 }
 
 export default function DemoLayout({ children }: { children: React.ReactNode }) {

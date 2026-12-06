@@ -6,7 +6,9 @@
 //
 // Set up in the Cloudflare dashboard: Workers & Pages -> Create -> paste this
 // file, then Email -> Email Routing -> Routing rules -> venmo@torrezhq.com ->
-// Send to a Worker -> this worker.
+// Send to a Worker -> this worker. With Subaddressing on in Email Routing's
+// settings, venmo+<tag>@torrezhq.com reaches this worker too; that's how a
+// second person gets their own Venmo address.
 
 const ENDPOINT = "https://budget.torrezhq.com/api/venmo/inbound";
 const MAX_BYTES = 2 * 1024 * 1024;

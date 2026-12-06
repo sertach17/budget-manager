@@ -2,7 +2,7 @@
 
 Everything a new person or AI agent needs to pick up this project and carry
 on. Read this, then `AGENTS.md` (the rules), then the code. Last updated
-Dec 4, 2026, with the date change (PR #40).
+Dec 6, 2026, with second people and profiles.
 
 ## What it is
 
@@ -62,6 +62,18 @@ need their own update.
   `/mfa`. New sign-ups are off; people are invited in the Supabase dashboard.
 - Every table has `user_id` and row-level security, and money tables also
   require an aal2 session (migration `..._require_two_factor.sql`).
+- More than one person can have a sign-in. Each gets their own separate
+  budget (nothing is shared between people) and connects their own banks,
+  Apple Wallet and Venmo. Venmo needs one forwarding address per person:
+  `startVenmo` gives the first the plain address and later people a `+`
+  address (Cloudflare Subaddressing must be on). All people share Plaid's
+  10-connection Trial limit.
+- Profiles (`profiles` table, `/account/profile`): a name and a small photo
+  for the person's bubble on the settings menu. After a two-factor sign-in the
+  settings menu remembers the person on that device (`src/lib/saved-profiles.ts`,
+  localStorage only), and the sign-in page shows a bubble for each person
+  remembered there; tapping one fills in the email, × forgets it. The public
+  sign-in page never lists anyone by itself.
 - Server-only tables (Plaid tokens, WalletFeed, Venmo feed, push keys) have RLS
   on with no policies; only the service-role admin client reads them, after
   the page has checked the user's two-factor session.
@@ -252,15 +264,15 @@ get a bottom tab bar. The header sits at `z-30` so menus draw over cards.
 | #39 | Dec 3 | Split a transaction into categories |
 | #40 | Dec 4 | Change a transaction's date, pending ones too |
 | #41 | Dec 5 | Agents see split parts, split transactions and change dates |
+| #42 | Dec 6 | A second person's sign-in: profiles with photo bubbles, sign-in page bubbles, one Venmo address each |
 
 Each PR's description on GitHub has the details and the reasoning.
 
 ## Open items
 
-- **Second user (on hold).** The owner plans to add a second person with their
-  own sign-in. Not started; wait for the owner to say go. Today every table is
-  per `user_id`, and invites are done in Supabase, so the work is mostly
-  deciding what is shared between the two users.
+- **Second person.** Separate budgets, chosen by the owner Dec 6, 2026.
+  The person is invited in Supabase (see `supabase/README.md`); Cloudflare
+  Subaddressing must be on before their Venmo emails can arrive.
 - **Supabase emails** use Supabase's defaults; editing them needs custom SMTP.
   `src/app/auth/confirm/route.ts` is ready for the token-hash links if that
   changes.
