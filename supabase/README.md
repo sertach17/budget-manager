@@ -36,7 +36,7 @@ $q$; end $mig$;
 | `20261203000000_transaction_splits.sql` | Dec 3, 2026, through Vercel's Query tab |
 | `20261204000000_transaction_dates.sql` | Dec 5, 2026, through Vercel's Query tab |
 | `20261205000000_agent_splits_and_dates.sql` | Dec 5, 2026, through Vercel's Query tab |
-| `20261206000000_profiles.sql` | Dec 6, 2026 |
+| `20261206000000_profiles.sql` | Dec 6, 2026, through Vercel's Query tab |
 
 `20261115010000_require_two_factor.sql` is already one block, so it can be
 pasted into either editor as is.
