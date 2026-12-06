@@ -15,7 +15,7 @@ const dir = join(process.cwd(), "supabase", "migrations");
 const APPROVALS = "20261116030000_agent_approvals.sql";
 
 // Tables agents must never read; they may keep the plain rule.
-const AGENTS_NEVER_READ = new Set<string>([]);
+const AGENTS_NEVER_READ = new Set<string>(["profiles"]);
 
 test("tables added after agent approvals let approved agents pass two-factor", () => {
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();

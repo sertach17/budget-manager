@@ -36,6 +36,7 @@ $q$; end $mig$;
 | `20261203000000_transaction_splits.sql` | Dec 3, 2026, through Vercel's Query tab |
 | `20261204000000_transaction_dates.sql` | Dec 5, 2026, through Vercel's Query tab |
 | `20261205000000_agent_splits_and_dates.sql` | Dec 5, 2026, through Vercel's Query tab |
+| `20261206000000_profiles.sql` | Not yet |
 
 `20261115010000_require_two_factor.sql` is already one block, so it can be
 pasted into either editor as is.
@@ -57,6 +58,7 @@ pasted into either editor as is.
 | `20261203000000_transaction_splits.sql` | Split transactions: extra parts of a transaction, each in its own category, with the rest staying in the transaction's own category. A function replaces a transaction's parts in one step and checks them. Agents could read parts but not change them (changed by `20261205000000_agent_splits_and_dates.sql`). Run it before merging the pull request that adds splits |
 | `20261204000000_transaction_dates.sql` | Changing a transaction's date: `chosen_posted_on` (your date) and `source_posted_on` (the date it came with), and a trigger that keeps your date in `posted_on` when a bank or WalletFeed update comes in. Agents couldn't change either (agents may set `chosen_posted_on` since `20261205000000_agent_splits_and_dates.sql`). Run it before merging the pull request that adds date changes |
 | `20261205000000_agent_splits_and_dates.sql` | Connected agents: read split parts (the splits table gets the same two-factor rule as transactions; before this agents saw split transactions as one charge), split a transaction only through `set_transaction_splits`, and change a transaction's date (`chosen_posted_on`). Run it before merging the pull request that adds the agent tools for splits and dates |
+| `20261206000000_profiles.sql` | Profiles: each person's name and photo (a small JPEG data URL) for their bubble on the settings menu and the sign-in page. Own row only, two-factor required, never read by agents. Run it before merging the pull request that adds the Profile page |
 
 ## Conventions
 
@@ -100,3 +102,7 @@ dashboard, not in code:
 
 To add a person: **Authentication → Users → Invite user**. The invite link
 signs them in, then they choose a password and scan the two-factor QR code.
+Each person gets their own separate budget: every table is per `user_id`, so
+nobody sees anyone else's accounts, transactions, budgets or goals. Their
+categories start empty (bank categories show until they make their own), and
+all people share Plaid's 10-connection Trial limit.

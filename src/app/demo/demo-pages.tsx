@@ -20,6 +20,9 @@ import { TransactionsView } from "../transactions/transactions-view";
 import { StatementUpload } from "../upload/statement-upload";
 import { demoScreenshotRows, demoStatementCsv } from "@/lib/demo/data";
 import { useDemo } from "./demo-state";
+import { DEMO_PROFILE, useDemoProfile } from "../profile-context";
+import { ProfileView, type ProfileFormState } from "../profile-view";
+import { cleanProfileName, isProfilePhoto } from "@/lib/profile";
 
 // The demo's pages. Each one is the real site's page fed with made-up data.
 
@@ -373,6 +376,26 @@ export function DemoAlerts() {
       </p>
       <p className="mt-2 text-xs text-black/50 dark:text-white/50">In the demo, the alert is a made-up sample and nothing is saved.</p>
       <AlertsView demo />
+    </>
+  );
+}
+
+export function DemoProfile() {
+  const demo = useDemoProfile();
+  const profile = demo?.profile ?? DEMO_PROFILE;
+  // Same checks as the signed-in site; the change lasts until you leave.
+  async function save(_prev: ProfileFormState, form: FormData): Promise<ProfileFormState> {
+    const photo = String(form.get("photo") ?? "");
+    if (photo && !isProfilePhoto(photo)) return { ok: false, message: "That photo couldn't be used. Try another one." };
+    demo?.setProfile({ ...profile, name: cleanProfileName(form.get("name")), photo: photo || null });
+    return { ok: true, message: "Saved for this visit." };
+  }
+  return (
+    <>
+      <AppHeader demo />
+      <h1 className="mt-6 text-xl font-semibold">Profile</h1>
+      <p className="mt-2 text-sm text-black/60 dark:text-white/60">Your name and photo, shown in your bubble.</p>
+      <ProfileView profile={profile} action={save} demo />
     </>
   );
 }
