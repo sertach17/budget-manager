@@ -35,6 +35,7 @@ $q$; end $mig$;
 | `20261124000000_push_alerts.sql` | Nov 23, 2026, in the SQL Editor |
 | `20261203000000_transaction_splits.sql` | Dec 3, 2026, through Vercel's Query tab |
 | `20261204000000_transaction_dates.sql` | Dec 5, 2026, through Vercel's Query tab |
+| `20261205000000_agent_splits_and_dates.sql` | Dec 5, 2026, through Vercel's Query tab |
 
 `20261115010000_require_two_factor.sql` is already one block, so it can be
 pasted into either editor as is.
@@ -53,8 +54,9 @@ pasted into either editor as is.
 | `20261116030000_agent_approvals.sql` | An agent's sign-in counts as two-factor only within 15 minutes of you allowing it with two-factor |
 | `20261120000000_walletfeed.sql` | Apple Wallet through WalletFeed: feed, accounts, transactions and event log, all server-only |
 | `20261124000000_push_alerts.sql` | Phone alerts: the site's push key pair (made by the server, nothing to paste), each device that turned alerts on, and up to when you were last told about new transactions. All server-only |
-| `20261203000000_transaction_splits.sql` | Split transactions: extra parts of a transaction, each in its own category, with the rest staying in the transaction's own category. A function replaces a transaction's parts in one step and checks them. Agents can read parts but never change them. Run it before merging the pull request that adds splits |
-| `20261204000000_transaction_dates.sql` | Changing a transaction's date: `chosen_posted_on` (your date) and `source_posted_on` (the date it came with), and a trigger that keeps your date in `posted_on` when a bank or WalletFeed update comes in. Agents can't change either. Run it before merging the pull request that adds date changes |
+| `20261203000000_transaction_splits.sql` | Split transactions: extra parts of a transaction, each in its own category, with the rest staying in the transaction's own category. A function replaces a transaction's parts in one step and checks them. Agents could read parts but not change them (changed by `20261205000000_agent_splits_and_dates.sql`). Run it before merging the pull request that adds splits |
+| `20261204000000_transaction_dates.sql` | Changing a transaction's date: `chosen_posted_on` (your date) and `source_posted_on` (the date it came with), and a trigger that keeps your date in `posted_on` when a bank or WalletFeed update comes in. Agents couldn't change either (agents may set `chosen_posted_on` since `20261205000000_agent_splits_and_dates.sql`). Run it before merging the pull request that adds date changes |
+| `20261205000000_agent_splits_and_dates.sql` | Connected agents: read split parts (the splits table gets the same two-factor rule as transactions; before this agents saw split transactions as one charge), split a transaction only through `set_transaction_splits`, and change a transaction's date (`chosen_posted_on`). Run it before merging the pull request that adds the agent tools for splits and dates |
 
 ## Conventions
 
