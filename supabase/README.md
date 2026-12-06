@@ -106,3 +106,18 @@ Each person gets their own separate budget: every table is per `user_id`, so
 nobody sees anyone else's accounts, transactions, budgets or goals. Their
 categories start empty (bank categories show until they make their own), and
 all people share Plaid's 10-connection Trial limit.
+
+To start a new person with the same categories (and bank matches) as someone
+who already has them, run this once in the SQL Editor or Vercel's Query tab
+after the new person has accepted their invite. Put the two sign-in emails in
+place of the examples. Budgets amounts are not copied; each person sets their
+own. Categories the new person already has (same name) are skipped.
+
+```sql
+insert into public.categories (user_id, name, group_name, kind, color, icon, is_excluded, plaid_categories)
+select (select id from auth.users where email = 'new-person@example.com'),
+       name, group_name, kind, color, icon, is_excluded, plaid_categories
+from public.categories
+where user_id = (select id from auth.users where email = 'copy-from@example.com')
+on conflict (user_id, name) do nothing;
+```

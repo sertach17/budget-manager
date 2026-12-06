@@ -8,9 +8,30 @@ const MAX = 4;
 
 export type SavedProfile = Profile & { email: string };
 
-function read(): SavedProfile[] {
+const listeners = new Set<() => void>();
+
+// For useSyncExternalStore: the raw stored list, which only changes when the
+// list does, and a way to hear about changes (here or in another tab).
+export function subscribeSavedProfiles(onChange: () => void) {
+  listeners.add(onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    listeners.delete(onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+export function savedProfilesSnapshot(): string {
   try {
-    const list: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    return localStorage.getItem(KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+export function parseSavedProfiles(raw: string): SavedProfile[] {
+  try {
+    const list: unknown = JSON.parse(raw);
     if (!Array.isArray(list)) return [];
     return list
       .filter((p): p is SavedProfile => typeof p?.email === "string" && /^[^@\s]+@[^@\s]+$/.test(p.email))
@@ -21,16 +42,15 @@ function read(): SavedProfile[] {
   }
 }
 
+const read = () => parseSavedProfiles(savedProfilesSnapshot());
+
 function write(list: SavedProfile[]) {
   try {
     localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)));
   } catch {
     // Private browsing or full storage: the bubbles just don't show.
   }
-}
-
-export function savedProfiles(): SavedProfile[] {
-  return typeof window === "undefined" ? [] : read();
+  listeners.forEach((l) => l());
 }
 
 // Puts this person first, replacing their older copy.

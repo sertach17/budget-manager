@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { forgetProfile, savedProfiles, type SavedProfile } from "@/lib/saved-profiles";
+import { useActionState, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { forgetProfile, parseSavedProfiles, savedProfilesSnapshot, subscribeSavedProfiles } from "@/lib/saved-profiles";
 import { profileLabel } from "@/lib/profile";
 import { ProfileBubble } from "../profile-bubble";
 import { signIn, type LoginState } from "./actions";
@@ -12,12 +12,13 @@ const initialState: LoginState = { error: null };
 // Bubbles for the people who have signed in on this device. Tapping one fills
 // in their email; × forgets them here. Nothing shows on a new device.
 function SavedProfiles({ chosen, onPick }: { chosen: string; onPick: (email: string) => void }) {
-  const [people, setPeople] = useState<SavedProfile[]>([]);
-  useEffect(() => setPeople(savedProfiles()), []);
+  // Nothing on the server, where no device is known.
+  const raw = useSyncExternalStore(subscribeSavedProfiles, savedProfilesSnapshot, () => "[]");
+  const people = useMemo(() => parseSavedProfiles(raw), [raw]);
   if (people.length === 0) return null;
   return (
     <div className="mb-6">
-      <p className="mb-3 text-sm text-black/60 dark:text-white/60">Who's signing in?</p>
+      <p className="mb-3 text-sm text-black/60 dark:text-white/60">Who&apos;s signing in?</p>
       <ul className="flex flex-wrap gap-4">
         {people.map((p) => {
           const picked = p.email === chosen;
@@ -42,7 +43,6 @@ function SavedProfiles({ chosen, onPick }: { chosen: string; onPick: (email: str
                 aria-label={`Forget ${label} on this device`}
                 onClick={() => {
                   forgetProfile(p.email);
-                  setPeople(savedProfiles());
                   if (picked) onPick("");
                 }}
                 className="absolute right-0 top-0 flex h-6 w-6 items-center justify-center rounded-full border border-white/15 bg-[#171b2b] text-xs text-white/70 hover:text-white"

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { profileLabel, type Profile } from "@/lib/profile";
 import { rememberProfile } from "@/lib/saved-profiles";
 import { myProfile } from "./account/profile/actions";
@@ -31,24 +31,33 @@ const demoLinks = [
 // Your last loaded profile, so your bubble shows at once on the next page.
 const ME_KEY = "budget-manager:me";
 
-function cachedMe(): Profile | null {
+function parseMe(raw: string | null): Profile | null {
   try {
-    const me = JSON.parse(sessionStorage.getItem(ME_KEY) ?? "null");
+    const me = JSON.parse(raw ?? "null");
     return me && typeof me.name === "string" ? (me as Profile) : null;
   } catch {
     return null;
   }
 }
 
+const noSubscribe = () => () => {};
+const readMe = () => {
+  try {
+    return sessionStorage.getItem(ME_KEY);
+  } catch {
+    return null;
+  }
+};
+
 // Loads the signed-in person's profile for their bubble, and remembers them
 // on this device for the sign-in page.
 function useSignedInProfile(skip: boolean) {
   const [profile, setProfile] = useState<Profile | null>(null);
+  const cachedRaw = useSyncExternalStore(noSubscribe, readMe, () => null);
+  const cached = useMemo(() => parseMe(cachedRaw), [cachedRaw]);
   useEffect(() => {
     if (skip) return;
     let live = true;
-    const cached = cachedMe();
-    if (cached) setProfile(cached);
     myProfile()
       .then((me) => {
         if (!live || !me) return;
@@ -63,7 +72,7 @@ function useSignedInProfile(skip: boolean) {
       live = false;
     };
   }, [skip]);
-  return profile;
+  return skip ? null : (profile ?? cached);
 }
 
 // The button in the corner of every page: your bubble (or three lines until
